@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magic Hall POS & Kitchen Display</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #111827;
+      --accent: #16a34a;
+      --danger: #dc2626;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+    header {
+      background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px;
+      align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20;
+    }
+    .brand { font-weight: 800; font-size: 18px; }
+    .nav, .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input {
+      font: inherit; border-radius: 8px; border: 1px solid var(--border);
+      padding: 8px 12px; background: var(--card); color: var(--text);
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+    .login-box {
+      max-width: 460px; margin: 48px auto; background: var(--card);
+      border: 1px solid var(--border); border-radius: 14px; padding: 24px;
+    }
+    .email-list { display: grid; gap: 8px; margin: 14px 0; }
+    .email-btn {
+      width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center;
+      padding: 12px; border-radius: 10px;
+    }
+    .grid-pos { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+    @media (max-width: 860px) { .grid-pos { grid-template-columns: 1fr; } }
+    .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .menu-item {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; text-align: left; display: flex; flex-direction: column; gap: 6px;
+    }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .kds-wrap { background: #0f172a; color: #f8fafc; min-height: 80vh; padding: 16px; border-radius: 12px; }
+    .kds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+    .ticket { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px; }
+    .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: #111827; }
+    .receipt { display: none; }
+    @media print {
+      body * { visibility: hidden; }
+      .receipt, .receipt * { visibility: visible; }
+      .receipt {
+        display: block; position: fixed; left: 0; top: 0; width: 58mm;
+        font-family: monospace; font-size: 11px; color: #000; padding: 4px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="loginView" class="login-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h2 style="margin:0;">Magic Hall</h2>
+      <div class="controls">
+        <button data-lang="en" class="langBtn">EN</button>
+        <button data-lang="ru" class="langBtn">RU</button>
+      </div>
+    </div>
+    <p id="loginSubtitle" style="color:var(--muted);margin:8px 0 0;"></p>
+    <div id="emailList" class="email-list"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <input id="newEmailInput" type="email" placeholder="staff@magichall.ru" style="flex:1;" />
+      <select id="newRoleSelect">
+        <option value="Admin">Admin</option>
+        <option value="Cashier">Cashier</option>
+        <option value="Kitchen">Kitchen</option>
+      </select>
+      <button id="addAccountBtn" class="primary">+</button>
+    </div>
+  </div>
+
+  <div id="appView" class="hidden">
+    <header>
+      <div class="brand">Magic Hall</div>
+      <div class="nav">
+        <button data-tab="pos" class="tabBtn">POS</button>
+        <button data-tab="kds" class="tabBtn">KDS</button>
+        <button data-tab="settings" class="tabBtn">Settings</button>
+      </div>
+      <div class="controls">
+        <span id="sessionBadge" class="badge"></span>
+        <button data-lang="en" class="langBtn">EN</button>
+        <button data-lang="ru" class="langBtn">RU</button>
+        <button id="logoutBtn">Logout</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section id="posTab" class="grid-pos">
+        <div class="panel">
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <input id="searchInput" placeholder="Search..." style="flex:1;" />
+            <select id="typeSelect">
+              <option value="Dine-In">Dine-In</option>
+              <option value="Takeaway">Takeaway</option>
+            </select>
+            <input id="tableInput" placeholder="Table / Note" style="width:130px;" />
+          </div>
+          <div id="menuGrid" class="menu-grid"></div>
+        </div>
+
+        <div class="panel">
+          <h3 id="cartTitle" style="margin-top:0;">Cart</h3>
+          <div id="cartItems"></div>
+          <div class="row"><strong id="totalLabel">Total</strong><strong id="totalValue">0 ₽</strong></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">
+            <button class="quickCash" data-cash="500">500 ₽</button>
+            <button class="quickCash" data-cash="1000">1000 ₽</button>
+            <button class="quickCash" data-cash="2000">2000 ₽</button>
+            <button class="quickCash" data-cash="5000">5000 ₽</button>
+          </div>
+          <input id="cashInput" type="number" placeholder="Cash (₽)" style="width:100%;margin-bottom:8px;" />
+          <div class="row"><span id="changeLabel">Change</span><strong id="changeValue">0 ₽</strong></div>
+          <div style="display:flex;gap:8px;margin-top:12px;">
+            <button id="clearCartBtn" style="flex:1;">Clear</button>
+            <button id="placeOrderBtn" class="accent" style="flex:2;">Order & Print</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="kdsTab" class="hidden kds-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 id="kdsTitle" style="margin:0;">Kitchen Display</h2>
+          <span id="pendingBadge" class="badge">0</span>
+        </div>
+        <div id="kdsGrid" class="kds-grid"></div>
+      </section>
+
+      <section id="settingsTab" class="hidden panel">
+        <h3 id="settingsTitle" style="margin-top:0;">Menu & Shop Settings</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <input id="itemNameInput" placeholder="Item name" />
+          <input id="itemPriceInput" type="number" placeholder="Price (₽)" style="width:120px;" />
+          <button id="addMenuBtn" class="primary">Add Item</button>
+        </div>
+        <div id="settingsMenuList"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="receipt" class="receipt"></div>
+
+  <script>
+    const I18N = {
+      en: {
+        loginSub: "Select an email to sign in (no password required).",
+        pos: "POS", kds: "KDS", settings: "Settings", logout: "Logout",
+        cart: "Cart", total: "Total", change: "Change", clear: "Clear",
+        orderPrint: "Order & Print", kdsTitle: "Kitchen Display",
+        settingsTitle: "Menu & Shop Settings", addItem: "Add Item",
+        preparing: "Preparing", done: "Done"
+      },
+      ru: {
+        loginSub: "Выберите email для входа (пароль не требуется).",
+        pos: "Касса", kds: "Кухня", settings: "Настройки", logout: "Выход",
+        cart: "Корзина", total: "Итого", change: "Сдача", clear: "Очистить",
+        orderPrint: "Заказ и чек", kdsTitle: "Экран кухни",
+        settingsTitle: "Меню и настройки", addItem: "Добавить",
+        preparing: "Готовится", done: "Готово"
+      }
+    };
+
+    const STORE = {
+      lang: "mh_lang_v1",
+      accounts: "mh_accounts_v1",
+      session: "mh_session_v1",
+      menu: "mh_menu_v1",
+      orders: "mh_orders_v1"
+    };
+
+    const defaultAccounts = [
+      { email: "manager@magichall.ru", role: "Admin" },
+      { email: "cashier@magichall.ru", role: "Cashier" },
+      { email: "kitchen@magichall.ru", role: "Kitchen" }
+    ];
+
+    const defaultMenu = [
+      { id: 1, name: "Rice & Curry", price: 450 },
+      { id: 2, name: "Kottu", price: 550 },
+      { id: 3, name: "Fried Rice", price: 600 },
+      { id: 4, name: "Tea", price: 100 }
+    ];
+
+    const read = (k, fallback) => {
+      try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; }
+    };
+    const write = (k, v) => {
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+    };
+
+    let lang = read(STORE.lang, "en");
+    let accounts = read(STORE.accounts, defaultAccounts);
+    let session = read(STORE.session, null);
+    let menu = read(STORE.menu, defaultMenu);
+    let orders = read(STORE.orders, []);
+    let cart = {};
+    let activeTab = "pos";
+
+    const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("mh_sync_v1") : null;
+
+    function syncOrders(nextOrders) {
+      orders = nextOrders;
+      write(STORE.orders, orders);
+      channel?.postMessage({ type: "orders", orders });
+      renderKDS();
+    }
+
+    channel?.addEventListener("message", (e) => {
+      if (e.data?.type === "orders") {
+        orders = e.data.orders;
+        renderKDS();
+      }
+    });
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORE.orders) {
+        orders = read(STORE.orders, []);
+        renderKDS();
+      }
+    });
+
+    function t(key) { return I18N[lang]?.[key] || I18N.en[key] || key; }
+
+    function applyLang() {
+      write(STORE.lang, lang);
+      document.querySelectorAll(".langBtn").forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
+      document.getElementById("loginSubtitle").textContent = t("loginSub");
+      document.querySelector('[data-tab="pos"]').textContent = t("pos");
+      document.querySelector('[data-tab="kds"]').textContent = t("kds");
+      document.querySelector('[data-tab="settings"]').textContent = t("settings");
+      document.getElementById("logoutBtn").textContent = t("logout");
+      document.getElementById("cartTitle").textContent = t("cart");
+      document.getElementById("totalLabel").textContent = t("total");
+      document.getElementById("changeLabel").textContent = t("change");
+      document.getElementById("clearCartBtn").textContent = t("clear");
+      document.getElementById("placeOrderBtn").textContent = t("orderPrint");
+      document.getElementById("kdsTitle").textContent = t("kdsTitle");
+      document.getElementById("settingsTitle").textContent = t("settingsTitle");
+      document.getElementById("addMenuBtn").textContent = t("addItem");
+      renderKDS();
+    }
+
+    function renderLogin() {
+      const box = document.getElementById("emailList");
+      box.innerHTML = accounts.map(a => `
+        <button class="email-btn" data-email="${a.email}">
+          <span>${a.email}</span>
+          <span class="badge">${a.role}</span>
+        </button>
+      `).join("");
+      box.querySelectorAll(".email-btn").forEach(btn => {
+        btn.onclick = () => {
+          const acc = accounts.find(x => x.email === btn.dataset.email);
+          if (!acc) return;
+          session = acc;
+          write(STORE.session, session);
+          activeTab = acc.role === "Kitchen" ? "kds" : "pos";
+          renderApp();
+        };
+      });
+    }
+
+    function renderApp() {
+      const loggedIn = Boolean(session);
+      document.getElementById("loginView").classList.toggle("hidden", loggedIn);
+      document.getElementById("appView").classList.toggle("hidden", !loggedIn);
+      if (!loggedIn) return renderLogin();
+
+      document.getElementById("sessionBadge").textContent = `${session.email} (${session.role})`;
+      const posBtn = document.querySelector('[data-tab="pos"]');
+      const kdsBtn = document.querySelector('[data-tab="kds"]');
+      const setBtn = document.querySelector('[data-tab="settings"]');
+      posBtn.classList.toggle("hidden", session.role === "Kitchen");
+      kdsBtn.classList.toggle("hidden", session.role === "Cashier");
+      setBtn.classList.toggle("hidden", session.role !== "Admin");
+
+      document.querySelectorAll(".tabBtn").forEach(b => b.classList.toggle("active", b.dataset.tab === activeTab));
+      document.getElementById("posTab").classList.toggle("hidden", activeTab !== "pos");
+      document.getElementById("kdsTab").classList.toggle("hidden", activeTab !== "kds");
+      document.getElementById("settingsTab").classList.toggle("hidden", activeTab !== "settings");
+
+      renderMenu();
+      renderCart();
+      renderKDS();
+      renderSettings();
+    }
+
+    function renderMenu() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const list = menu.filter(m => m.name.toLowerCase().includes(q));
+      const el = document.getElementById("menuGrid");
+      el.innerHTML = list.map(m => `
+        <button class="menu-item" data-id="${m.id}">
+          <strong>${m.name}</strong>
+          <span>${m.price} ₽</span>
+        </button>
+      `).join("");
+      el.querySelectorAll(".menu-item").forEach(btn => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.id);
+          cart[id] = (cart[id] || 0) + 1;
+          renderCart();
+        };
+      });
+    }
+
+    function getTotal() {
+      return Object.entries(cart).reduce((sum, [id, qty]) => {
+        const item = menu.find(m => m.id === Number(id));
+        return sum + (item ? item.price * qty : 0);
+      }, 0);
+    }
+
+    function renderCart() {
+      const el = document.getElementById("cartItems");
+      const entries = Object.entries(cart);
+      el.innerHTML = entries.length ? entries.map(([id, qty]) => {
+        const item = menu.find(m => m.id === Number(id));
+        if (!item) return "";
+        return `<div class="row"><span>${item.name} x${qty}</span><span>${item.price * qty} ₽</span></div>`;
+      }).join("") : `<div style="color:var(--muted);padding:8px 0;">Empty</div>`;
+
+      const total = getTotal();
+      document.getElementById("totalValue").textContent = `${total} ₽`;
+      const cash = Number(document.getElementById("cashInput").value || 0);
+      document.getElementById("changeValue").textContent = `${Math.max(0, cash - total)} ₽`;
+    }
+
+    function printReceipt(order) {
+      const r = document.getElementById("receipt");
+      r.innerHTML = `
+        <div style="text-align:center;"><strong>MAGIC HALL</strong><br/>#${order.num} | ${order.type}</div>
+        <hr/>
+        ${order.items.map(i => `<div>${i.name} x${i.qty} — ${i.price * i.qty} ₽</div>`).join("")}
+        <hr/>
+        <div><strong>TOTAL: ${order.total} ₽</strong></div>
+        <div>CASH: ${order.cash} ₽</div>
+        <div>CHANGE: ${order.change} ₽</div>
+      `;
+      window.print();
+    }
+
+    function renderKDS() {
+      const active = orders.filter(o => o.status !== "done");
+      document.getElementById("pendingBadge").textContent = String(active.length);
+      const grid = document.getElementById("kdsGrid");
+      grid.innerHTML = active.map(o => `
+        <div class="ticket">
+          <div style="display:flex;justify-content:space-between;">
+            <strong>#${o.num}</strong>
+            <span class="badge">${o.type}</span>
+          </div>
+          <div style="font-size:12px;color:#94a3b8;margin:4px 0 8px;">${o.note || ""}</div>
+          ${o.items.map(i => `<div>${i.name} x${i.qty}</div>`).join("")}
+          <div style="display:flex;gap:6px;margin-top:10px;">
+            <button data-id="${o.id}" data-st="preparing" style="flex:1;">${t("preparing")}</button>
+            <button data-id="${o.id}" data-st="done" class="accent" style="flex:1;">${t("done")}</button>
+          </div>
+        </div>
+      `).join("");
+      grid.querySelectorAll("button").forEach(btn => {
+        btn.onclick = () => {
+          const next = orders.map(o => o.id === btn.dataset.id ? { ...o, status: btn.dataset.st } : o);
+          syncOrders(next);
+        };
+      });
+    }
+
+    function renderSettings() {
+      const el = document.getElementById("settingsMenuList");
+      el.innerHTML = menu.map(m => `
+        <div class="row">
+          <span>${m.name} — ${m.price} ₽</span>
+          <button data-id="${m.id}" class="delItem">Delete</button>
+        </div>
+      `).join("");
+      el.querySelectorAll(".delItem").forEach(btn => {
+        btn.onclick = () => {
+          menu = menu.filter(m => m.id !== Number(btn.dataset.id));
+          write(STORE.menu, menu);
+          renderSettings();
+          renderMenu();
+        };
+      });
+    }
+
+    document.querySelectorAll(".langBtn").forEach(b => b.onclick = () => { lang = b.dataset.lang; applyLang(); });
+    document.querySelectorAll(".tabBtn").forEach(b => b.onclick = () => { activeTab = b.dataset.tab; renderApp(); });
+    document.getElementById("logoutBtn").onclick = () => { session = null; write(STORE.session, null); renderApp(); };
+    document.getElementById("searchInput").oninput = renderMenu;
+    document.getElementById("cashInput").oninput = renderCart;
+    document.querySelectorAll(".quickCash").forEach(b => b.onclick = () => {
+      document.getElementById("cashInput").value = b.dataset.cash;
+      renderCart();
+    });
+    document.getElementById("clearCartBtn").onclick = () => { cart = {}; document.getElementById("cashInput").value = ""; renderCart(); };
+    document.getElementById("addAccountBtn").onclick = () => {
+      const email = document.getElementById("newEmailInput").value.trim();
+      const role = document.getElementById("newRoleSelect").value;
+      if (!email) return;
+      if (!accounts.some(a => a.email === email)) {
+        accounts.push({ email, role });
+        write(STORE.accounts, accounts);
+      }
+      session = { email, role };
+      write(STORE.session, session);
+      activeTab = role === "Kitchen" ? "kds" : "pos";
+      renderApp();
+    };
+    document.getElementById("addMenuBtn").onclick = () => {
+      const name = document.getElementById("itemNameInput").value.trim();
+      const price = Number(document.getElementById("itemPriceInput").value || 0);
+      if (!name || price <= 0) return;
+      menu.push({ id: Date.now(), name, price });
+      write(STORE.menu, menu);
+      document.getElementById("itemNameInput").value = "";
+      document.getElementById("itemPriceInput").value = "";
+      renderSettings();
+      renderMenu();
+    };
+    document.getElementById("placeOrderBtn").onclick = () => {
+      const items = Object.entries(cart).map(([id, qty]) => {
+        const m = menu.find(x => x.id === Number(id));
+        return m ? { name: m.name, price: m.price, qty } : null;
+      }).filter(Boolean);
+      if (!items.length) return;
+      const total = getTotal();
+      const cash = Number(document.getElementById("cashInput").value || total);
+      const order = {
+        id: String(Date.now()),
+        num: 100 + orders.length + 1,
+        type: document.getElementById("typeSelect").value,
+        note: document.getElementById("tableInput").value.trim(),
+        items,
+        total,
+        cash,
+        change: Math.max(0, cash - total),
+        status: "preparing"
+      };
+      syncOrders([order, ...orders]);
+      printReceipt(order);
+      cart = {};
+      document.getElementById("cashInput").value = "";
+      document.getElementById("tableInput").value = "";
+      renderCart();
+    };
+
+    applyLang();
+    renderApp();
+  </script>
+</body>
+</html>
